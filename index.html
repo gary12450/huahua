@@ -1084,23 +1084,126 @@
                         loadData();
                     }
 
+                    // ✨ 讀取自動重試機制
+                    // Google Apps Script 的 /exec 網址會先 302 轉址到 script.googleusercontent.com
+                    // 的一次性網址，而那個網址「偶爾」會回 404 的雲端硬碟錯誤頁
+                    //（HTML 內容為「很抱歉，目前無法開啟這個檔案」）。
+                    // 此時 JSON.parse 必定失敗，而舊版不論原因為何都一律顯示
+                    //「資料格式錯誤，請檢查 Google Sheet」，害人白白去翻試算表。
+                    // 2026-08-05 實測：同一支網址連打 8 次，5 次正常、3 次回 404 錯誤頁，
+                    // 失敗是隨機的，所以唯讀請求自動重試幾次幾乎都能拿到資料。
+                    // 失敗訊息一律由 describeFailure() 依「實際收到什麼」產生，不再寫死結論。
+                    const FETCH_MAX_ATTEMPTS = 4;                 // 總嘗試次數（第 1 次 + 最多 3 次重試）
+                    const FETCH_RETRY_DELAYS = [800, 1800, 3500]; // 每次重試前等待的毫秒數
+
+                    function delay(ms) {
+                        return new Promise(resolve => setTimeout(resolve, ms));
+                    }
+
+                    // 只更新 loading 文字，不動 _loadingCount（showLoading 是計數器式，不能重複呼叫）
+                    function setLoadingText(msg) {
+                        const t = document.getElementById('loading-text');
+                        if (t) t.textContent = msg;
+                    }
+
+                    // ✨ 把一次失敗整理成「忠實反映實際收到什麼」的說明。
+                    // 原則：detail 只寫觀察得到的事實（HTTP 狀態、內容型態、內容開頭、原生錯誤訊息），
+                    // 推測一律放在 hint 並保留措辭。舊版把「請檢查 Google Sheet」寫死成唯一結論，
+                    // 導致 Google 端出包時也叫人去翻 Sheet——不要再犯同樣的錯。
+                    function describeFailure(res, text, error) {
+                        const head = (text || '').trim().slice(0, 80).replace(/\s+/g, ' ');
+                        const type = res ? (res.headers.get('content-type') || '未提供') : '';
+
+                        // 1) 連 fetch 都失敗：根本沒拿到回應
+                        if (!res) {
+                            return {
+                                detail: '連不上伺服器：' + ((error && error.message) || '未知的網路錯誤'),
+                                hint: '請確認網路連線是否正常（公司或校園網路也可能擋掉 Google 服務）。'
+                            };
+                        }
+
+                        // 2) 有回應但狀態碼不對：Google 沒把資料交出來
+                        if (!res.ok) {
+                            return {
+                                detail: 'Google 回應 HTTP ' + res.status + (res.statusText ? ' ' + res.statusText : '') +
+                                    '（內容型態 ' + type + '）\n收到的開頭：' + head,
+                                hint: '這次伺服器沒有回傳資料，通常稍後再試就會恢復。'
+                            };
+                        }
+
+                        // 3) HTTP 200 卻出錯：分辨是「內容真的壞掉」還是「讀取過程中斷」
+                        if (error) {
+                            const isParseError = error instanceof SyntaxError;
+                            return {
+                                detail: isParseError
+                                    ? 'HTTP 200，但 JSON 解析失敗：' + error.message + '\n收到的開頭：' + head
+                                    : 'HTTP 200，但讀取回應時中斷：' + error.message,
+                                hint: isParseError
+                                    ? '這次收到的內容確實是壞掉的資料，請檢查 Google Sheet。'
+                                    : '回應沒有收完整，通常稍後再試就會恢復。'
+                            };
+                        }
+
+                        // 4) HTTP 200 但根本不是 JSON：多半是 Google 回了網頁
+                        return {
+                            detail: 'HTTP 200，但回傳的不是資料而是網頁（內容型態 ' + type + '）\n收到的開頭：' + head,
+                            hint: '這次伺服器回的是網頁而不是資料，通常稍後再試就會恢復。'
+                        };
+                    }
+
+                    // 送出唯讀 GET 請求並回傳解析後的 JSON，失敗會自動重試。
+                    // ⚠️ 僅限唯讀請求使用；寫入（POST）不可自動重試，理由見 apiPost()。
+                    async function fetchJsonWithRetry(url, loadingMsg) {
+                        const retryLimit = FETCH_MAX_ATTEMPTS - 1;
+                        let lastFailure = null;
+
+                        for (let attempt = 1; attempt <= FETCH_MAX_ATTEMPTS; attempt++) {
+                            let res = null;
+                            let text = '';
+
+                            try {
+                                // 加時間戳，避免中途被快取到上一次的錯誤頁
+                                const sep = url.indexOf('?') >= 0 ? '&' : '?';
+                                res = await fetch(url + sep + '_t=' + Date.now());
+                                text = await res.text();
+
+                                // 清除隱形空白後檢查：狀態正常且看起來是 JSON 才交給 JSON.parse
+                                const trimmed = text.trim();
+                                if (res.ok && (trimmed.startsWith('{') || trimmed.startsWith('['))) {
+                                    const data = JSON.parse(trimmed); // 真的壞掉會丟 SyntaxError，由 catch 接手
+                                    if (attempt > 1) console.log('第 ' + attempt + ' 次嘗試讀取成功');
+                                    return data;
+                                }
+                                lastFailure = describeFailure(res, text, null);
+
+                            } catch (e) {
+                                // fetch 失敗（res 仍是 null）與 JSON.parse 失敗（res 已取得）都會到這裡
+                                lastFailure = describeFailure(res, text, e);
+                            }
+
+                            console.warn('第 ' + attempt + ' 次讀取失敗 → ' + lastFailure.detail);
+                            console.warn('原始回應開頭：', (text || '').slice(0, 300));
+
+                            if (attempt >= FETCH_MAX_ATTEMPTS) break;
+
+                            const wait = FETCH_RETRY_DELAYS[attempt - 1];
+                            setLoadingText(loadingMsg + '（連線不穩，' + Math.round(wait / 1000) + ' 秒後自動重試 ' + attempt + '/' + retryLimit + '）');
+                            await delay(wait);
+                            setLoadingText(loadingMsg + '（重試中 ' + attempt + '/' + retryLimit + '）');
+                        }
+
+                        throw new Error('連續嘗試 ' + FETCH_MAX_ATTEMPTS + ' 次都沒有取得資料。\n\n【最後一次的實際狀況】\n' +
+                            lastFailure.detail + '\n\n' + lastFailure.hint);
+                    }
+
                     async function loadData() {
+                        let loadError = null;
                         showLoading('載入資料中...');
                         try {
                             document.body.style.cursor = 'wait';
 
-                            // 1. 取得資料
-                            const response = await fetch(API_URL + '?action=getData');
-                            const text = await response.text();
-
-                            // 2. 清除隱形空白並轉成資料
-                            let data;
-                            try {
-                                data = JSON.parse(text.trim());
-                            } catch (e) {
-                                console.error('JSON 解析失敗', e);
-                                throw new Error('資料格式錯誤，請檢查 Google Sheet');
-                            }
+                            // 1. 取得資料（遇到 Google 偶發錯誤頁會自動重試，見 fetchJsonWithRetry）
+                            const data = await fetchJsonWithRetry(API_URL + '?action=getData', '載入資料中...');
 
                             // 3. 更新變數
                             members = data.members || [];
@@ -1153,10 +1256,16 @@
 
                         } catch (error) {
                             console.error('載入失敗:', error);
-                            notify('讀取失敗，錯誤訊息：' + error.message);
+                            loadError = error;
                             document.body.style.cursor = 'default';
                         } finally {
                             hideLoading();
+                        }
+
+                        // ✨ 自動重試都用完才會走到這裡：給使用者一鍵再試一次，不必自己重整
+                        if (loadError) {
+                            const retry = await showConfirm('讀取資料失敗\n\n' + loadError.message + '\n\n要再試一次嗎？');
+                            if (retry) loadData();
                         }
                     }
 
@@ -1234,16 +1343,35 @@
                         try {
                             const body = Object.assign({}, payload);
                             if (authToken) body.token = authToken;
-                            const res = await fetch(API_URL, {
-                                method: 'POST',
-                                body: JSON.stringify(body)
-                            });
-                            const text = await res.text();
+
+                            // ⚠️ 寫入請求「不」自動重試：
+                            // 這類失敗多半發生在腳本已經執行完、回傳結果的階段，
+                            // 自動重試會有重複新增／重複刪除的風險，所以交給使用者確認後再操作。
+                            let res = null;
+                            let text = '';
+                            let failure = null;
+
                             try {
-                                return JSON.parse(text.trim());
+                                res = await fetch(API_URL, {
+                                    method: 'POST',
+                                    body: JSON.stringify(body)
+                                });
+                                text = await res.text();
+
+                                const trimmed = text.trim();
+                                if (res.ok && (trimmed.startsWith('{') || trimmed.startsWith('['))) {
+                                    return JSON.parse(trimmed); // 真的壞掉會丟 SyntaxError，由 catch 接手
+                                }
+                                failure = describeFailure(res, text, null);
+
                             } catch (e) {
-                                throw new Error('伺服器回應格式錯誤：' + text);
+                                failure = describeFailure(res, text, e);
                             }
+
+                            console.error('寫入請求失敗 → ' + failure.detail);
+                            console.error('原始回應開頭：', (text || '').slice(0, 300));
+                            throw new Error('這次操作沒有收到伺服器的正常回應。\n\n【實際狀況】\n' + failure.detail +
+                                '\n\n⚠️ 這次操作可能沒完成，也可能其實已經成功。請重新整理頁面確認資料狀態，再決定要不要重做一次。');
                         } finally {
                             hideLoading();
                         }
