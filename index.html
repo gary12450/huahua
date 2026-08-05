@@ -1145,22 +1145,22 @@
                             };
                         }
 
-                        // 3) HTTP 200 卻出錯：分辨是「內容真的壞掉」還是「讀取過程中斷」
+                        // 3) 狀態碼正常卻出錯：分辨是「內容真的壞掉」還是「讀取過程中斷」
                         if (error) {
                             const isParseError = error instanceof SyntaxError;
                             return {
                                 detail: isParseError
-                                    ? 'HTTP 200，但 JSON 解析失敗：' + error.message + '\n收到的開頭：' + head
-                                    : 'HTTP 200，但讀取回應時中斷：' + error.message,
+                                    ? 'HTTP ' + res.status + '，但 JSON 解析失敗：' + error.message + '\n收到的開頭：' + head
+                                    : 'HTTP ' + res.status + '，但讀取回應時中斷：' + error.message,
                                 hint: isParseError
                                     ? '這次收到的內容確實是壞掉的資料，請檢查 Google Sheet。'
                                     : '回應沒有收完整，通常稍後再試就會恢復。'
                             };
                         }
 
-                        // 4) HTTP 200 但根本不是 JSON：多半是 Google 回了網頁
+                        // 4) 狀態碼正常但根本不是 JSON：多半是 Google 回了網頁
                         return {
-                            detail: 'HTTP 200，但回傳的不是資料而是網頁（內容型態 ' + type + '）\n收到的開頭：' + head,
+                            detail: 'HTTP ' + res.status + '，但回傳的不是資料而是網頁（內容型態 ' + type + '）\n收到的開頭：' + head,
                             hint: '這次伺服器回的是網頁而不是資料，通常稍後再試就會恢復。'
                         };
                     }
@@ -1413,7 +1413,7 @@
 
                             console.error('寫入請求失敗 → ' + failure.detail);
                             console.error('原始回應開頭：', (text || '').slice(0, 300));
-                            throw new Error('這次操作沒有收到伺服器的正常回應。\n\n【實際狀況】\n' + failure.detail +
+                            throw new Error('這次操作沒有收到伺服器的正常回應。\n\n【實際狀況】\n' + failure.detail + '\n\n' + failure.hint +
                                 '\n\n⚠️ 這次操作可能沒完成，也可能其實已經成功。請重新整理頁面確認資料狀態，再決定要不要重做一次。');
                         } finally {
                             hideLoading();
