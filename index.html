@@ -1093,8 +1093,13 @@
                     // 2026-08-05 實測：同一支網址連打 8 次，5 次正常、3 次回 404 錯誤頁，
                     // 失敗是隨機的，所以唯讀請求自動重試幾次幾乎都能拿到資料。
                     // 失敗訊息一律由 describeFailure() 依「實際收到什麼」產生，不再寫死結論。
+                    // 逾時設定的依據：2026-08-05 實測成功的回應落在 2.7~35.3 秒，
+                    // 回 404 的反而更慢（22.5~46.3 秒）。45 秒可以涵蓋最慢的成功案例而不誤殺，
+                    // 再用 100 秒的全程上限把最壞情況壓住，不讓畫面無限轉圈。
                     const FETCH_MAX_ATTEMPTS = 4;                 // 總嘗試次數（第 1 次 + 最多 3 次重試）
                     const FETCH_RETRY_DELAYS = [800, 1800, 3500]; // 每次重試前等待的毫秒數
+                    const FETCH_TIMEOUT_MS = 45000;               // 單次嘗試最多等 45 秒（含收完回應內容）
+                    const FETCH_TOTAL_BUDGET_MS = 100000;         // 整個讀取（含所有重試與等待）最多 100 秒
 
                     function delay(ms) {
                         return new Promise(resolve => setTimeout(resolve, ms));
@@ -1110,9 +1115,18 @@
                     // 原則：detail 只寫觀察得到的事實（HTTP 狀態、內容型態、內容開頭、原生錯誤訊息），
                     // 推測一律放在 hint 並保留措辭。舊版把「請檢查 Google Sheet」寫死成唯一結論，
                     // 導致 Google 端出包時也叫人去翻 Sheet——不要再犯同樣的錯。
-                    function describeFailure(res, text, error) {
+                    function describeFailure(res, text, error, waitedMs) {
                         const head = (text || '').trim().slice(0, 80).replace(/\s+/g, ' ');
                         const type = res ? (res.headers.get('content-type') || '未提供') : '';
+
+                        // 0) 等太久被我們自己中止（AbortController）：可能發生在連線階段或收內容的階段
+                        if (error && error.name === 'AbortError') {
+                            return {
+                                detail: '等待 ' + Math.round((waitedMs || 0) / 1000) + ' 秒仍沒有收到完整回應，已主動中止這次連線。' +
+                                    (res ? '（已連上，HTTP ' + res.status + '，但內容沒傳完）' : '（一直沒有連上）'),
+                                hint: '這次伺服器回應太慢，通常稍後再試就會恢復。'
+                            };
+                        }
 
                         // 1) 連 fetch 都失敗：根本沒拿到回應
                         if (!res) {
@@ -1155,17 +1169,28 @@
                     // ⚠️ 僅限唯讀請求使用；寫入（POST）不可自動重試，理由見 apiPost()。
                     async function fetchJsonWithRetry(url, loadingMsg) {
                         const retryLimit = FETCH_MAX_ATTEMPTS - 1;
+                        const startedAt = Date.now();
                         let lastFailure = null;
+                        let attemptsMade = 0;
 
                         for (let attempt = 1; attempt <= FETCH_MAX_ATTEMPTS; attempt++) {
+                            attemptsMade = attempt;
+
                             let res = null;
                             let text = '';
+
+                            // 這次最多能等多久：45 秒與「全程剩餘時間」取小的，確保不會超出總預算
+                            const budgetLeft = FETCH_TOTAL_BUDGET_MS - (Date.now() - startedAt);
+                            const attemptTimeout = Math.min(FETCH_TIMEOUT_MS, budgetLeft);
+                            const controller = new AbortController();
+                            const timer = setTimeout(() => controller.abort(), attemptTimeout);
+                            const attemptStart = Date.now();
 
                             try {
                                 // 加時間戳，避免中途被快取到上一次的錯誤頁
                                 const sep = url.indexOf('?') >= 0 ? '&' : '?';
-                                res = await fetch(url + sep + '_t=' + Date.now());
-                                text = await res.text();
+                                res = await fetch(url + sep + '_t=' + Date.now(), { signal: controller.signal });
+                                text = await res.text(); // 內容也要收完才算數，所以 timer 留到這之後才清掉
 
                                 // 清除隱形空白後檢查：狀態正常且看起來是 JSON 才交給 JSON.parse
                                 const trimmed = text.trim();
@@ -1174,26 +1199,35 @@
                                     if (attempt > 1) console.log('第 ' + attempt + ' 次嘗試讀取成功');
                                     return data;
                                 }
-                                lastFailure = describeFailure(res, text, null);
+                                lastFailure = describeFailure(res, text, null, Date.now() - attemptStart);
 
                             } catch (e) {
-                                // fetch 失敗（res 仍是 null）與 JSON.parse 失敗（res 已取得）都會到這裡
-                                lastFailure = describeFailure(res, text, e);
+                                // fetch 失敗（res 仍是 null）、逾時中止、JSON.parse 失敗都會到這裡
+                                lastFailure = describeFailure(res, text, e, Date.now() - attemptStart);
+                            } finally {
+                                clearTimeout(timer);
                             }
 
-                            console.warn('第 ' + attempt + ' 次讀取失敗 → ' + lastFailure.detail);
+                            console.warn('第 ' + attempt + ' 次讀取失敗（等了 ' + Math.round((Date.now() - attemptStart) / 1000) + ' 秒）→ ' + lastFailure.detail);
                             console.warn('原始回應開頭：', (text || '').slice(0, 300));
 
                             if (attempt >= FETCH_MAX_ATTEMPTS) break;
 
+                            // 全程上限：連「退避 + 再送一次請求」的時間都不夠了就別再試
                             const wait = FETCH_RETRY_DELAYS[attempt - 1];
+                            const remaining = FETCH_TOTAL_BUDGET_MS - (Date.now() - startedAt);
+                            if (remaining <= wait + 2000) {
+                                console.warn('已達 ' + Math.round(FETCH_TOTAL_BUDGET_MS / 1000) + ' 秒總時間上限，不再重試');
+                                break;
+                            }
+
                             setLoadingText(loadingMsg + '（連線不穩，' + Math.round(wait / 1000) + ' 秒後自動重試 ' + attempt + '/' + retryLimit + '）');
                             await delay(wait);
                             setLoadingText(loadingMsg + '（重試中 ' + attempt + '/' + retryLimit + '）');
                         }
 
-                        throw new Error('連續嘗試 ' + FETCH_MAX_ATTEMPTS + ' 次都沒有取得資料。\n\n【最後一次的實際狀況】\n' +
-                            lastFailure.detail + '\n\n' + lastFailure.hint);
+                        throw new Error('嘗試 ' + attemptsMade + ' 次、共等待 ' + Math.round((Date.now() - startedAt) / 1000) +
+                            ' 秒仍未取得資料。\n\n【最後一次的實際狀況】\n' + lastFailure.detail + '\n\n' + lastFailure.hint);
                     }
 
                     async function loadData() {
@@ -1351,10 +1385,17 @@
                             let text = '';
                             let failure = null;
 
+                            // 寫入同樣套用 45 秒逾時，避免按下儲存後畫面無限轉圈；
+                            // 但逾時只代表「前端不等了」，伺服器那邊可能已經寫進去，所以下面的訊息要講清楚。
+                            const controller = new AbortController();
+                            const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+                            const startedAt = Date.now();
+
                             try {
                                 res = await fetch(API_URL, {
                                     method: 'POST',
-                                    body: JSON.stringify(body)
+                                    body: JSON.stringify(body),
+                                    signal: controller.signal
                                 });
                                 text = await res.text();
 
@@ -1362,10 +1403,12 @@
                                 if (res.ok && (trimmed.startsWith('{') || trimmed.startsWith('['))) {
                                     return JSON.parse(trimmed); // 真的壞掉會丟 SyntaxError，由 catch 接手
                                 }
-                                failure = describeFailure(res, text, null);
+                                failure = describeFailure(res, text, null, Date.now() - startedAt);
 
                             } catch (e) {
-                                failure = describeFailure(res, text, e);
+                                failure = describeFailure(res, text, e, Date.now() - startedAt);
+                            } finally {
+                                clearTimeout(timer);
                             }
 
                             console.error('寫入請求失敗 → ' + failure.detail);
