@@ -893,13 +893,220 @@
             .form-grid { grid-template-columns: 1fr; }
         }
 
+        /* =========================================================
+           🌸 花非花主題（2026-11-27 整體美化，版面參考解憂夢幻島）
+           放在最後，覆蓋上面的舊樣式；類別名稱沒變，JS 不用改
+           ========================================================= */
+        :root {
+            --rose: #d6587f;
+            --rose-dark: #b13f64;
+            --rose-soft: #fdedf2;
+            --rose-line: #f3cbd8;
+            --cream: #fffaf6;
+            --cream-deep: #f8ece6;
+            --leaf: #3fa66b;
+            --leaf-dark: #2f8a56;
+            --coral: #e2644f;
+            --coral-dark: #c84f3b;
+            --ink: #3b2c33;
+            --muted: #8a7480;
+            --line: #eedfe3;
+            --line-soft: #f6ecef;
+            --radius: 12px;
+            --shadow: 0 6px 18px rgba(80, 40, 55, 0.08);
+        }
+
+        body {
+            font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", Arial, sans-serif;
+            color: var(--ink);
+            background: linear-gradient(180deg, #fde6ee 0, var(--cream) 320px) no-repeat, var(--cream);
+            min-height: 100vh;
+        }
+        button, input, select, textarea { font-family: inherit; }
+
+        /* ---------- 頁首 ---------- */
+        .header { gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
+        .brand { display: flex; align-items: center; gap: 12px; }
+        .brand-icon {
+            width: 48px; height: 48px; border-radius: 12px; flex: none;
+            display: flex; align-items: center; justify-content: center; font-size: 28px;
+            background: linear-gradient(145deg, #ffffff, var(--rose-soft));
+            border: 1px solid var(--rose-line); box-shadow: var(--shadow);
+        }
+        h1 { font-size: 30px; font-weight: 800; letter-spacing: 2px; color: var(--rose-dark); }
+        .brand-sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
+
+        .login-btn, .logout-btn {
+            padding: 7px 16px; border: 1px solid transparent; border-radius: 999px; font-size: 14px;
+            white-space: nowrap; transition: background 0.15s, border-color 0.15s;
+        }
+        .login-btn { background: var(--rose); }
+        .login-btn:hover { background: var(--rose-dark); }
+        .logout-btn { background: var(--coral); }
+        .logout-btn:hover { background: var(--coral-dark); }
+        .logout-btn.btn-ghost { background: #fff; color: var(--ink); border-color: var(--line); }
+        .logout-btn.btn-ghost:hover { background: var(--cream-deep); }
+        .logout-area { gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+        .logout-area span { color: var(--muted); }
+        .login-form { border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; box-shadow: 0 12px 30px rgba(80, 40, 55, 0.15); }
+        .login-form input { border-color: var(--line); border-radius: 8px; padding: 8px 10px; }
+        .login-form-buttons button { border-radius: 999px; padding: 7px 8px; }
+        .submit-btn { background: var(--rose); }
+        .submit-btn:hover { background: var(--rose-dark); }
+        .cancel-btn { background: #ab9ba3; }
+        .cancel-btn:hover { background: #927f88; }
+
+        /* ---------- 分頁與摘要 ---------- */
+        .tabs { gap: 4px; border-bottom: 2px solid var(--line); margin-bottom: 14px; overflow-x: auto; }
+        .tab {
+            padding: 11px 22px; font-size: 16px; font-weight: 600; color: var(--muted);
+            border-bottom: 3px solid transparent; margin-bottom: -2px; white-space: nowrap;
+        }
+        .tab-icon { margin-right: 6px; }
+        .tab:hover { color: var(--ink); }
+        .tab.active { color: var(--rose-dark); border-bottom-color: var(--rose); }
+        .summary-bar { margin: 0 0 16px; font-size: 14px; color: var(--muted); }
+
+        /* ---------- 工具列、輸入框 ---------- */
+        .search-bar { gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+        .search-bar .search-bar { flex: 1 1 100%; margin-bottom: 0; } /* 成員清單那層多包了一次 */
+        .search-wrapper { flex: 1 1 240px; min-width: 200px; }
+        .search-icon { font-size: 14px; opacity: 0.6; }
+        .search-input {
+            width: 100%; padding: 9px 12px 9px 36px; border: 1px solid var(--line);
+            border-radius: 999px; background: #fff; color: var(--ink);
+        }
+        .hua-select, .compare-select {
+            padding: 9px 14px; border: 1px solid var(--line); border-radius: 999px;
+            background: #fff; font-size: 14px; color: var(--ink); cursor: pointer;
+        }
+        .hua-select { min-width: 130px; }
+        .search-input:focus, .hua-select:focus, .compare-select:focus,
+        .form-container input:focus, .form-container select:focus, .form-container textarea:focus,
+        .login-form input:focus, .pw-form input:focus, .guild-input-group input:focus {
+            outline: 2px solid rgba(214, 88, 127, 0.3); outline-offset: 0; border-color: var(--rose);
+        }
+
+        .add-btn {
+            background: var(--rose); padding: 8px 18px; border-radius: 999px; font-weight: 600;
+            box-shadow: 0 3px 10px rgba(214, 88, 127, 0.25); transition: background 0.15s;
+        }
+        .add-btn:hover { background: var(--rose-dark); }
+
+        .grade-filter-btn { border-color: var(--line); border-radius: 999px; color: var(--ink); }
+        .grade-filter-btn:hover { background: var(--cream-deep); }
+        .grade-filter-btn.active { background: var(--rose); border-color: var(--rose); color: #fff; }
+
+        /* ---------- 表格：外框做成卡片 ---------- */
+        .table-scroll { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+        table { border: none; border-radius: 0; background: transparent; }
+        thead { background: var(--rose-soft); border-bottom: none; }
+        th { padding: 11px 12px; font-weight: 600; font-size: 14px; color: var(--rose-dark); }
+        td { border-bottom: none; border-top: 1px solid var(--line-soft); color: var(--ink); }
+        tr:hover { background: transparent; }
+        tbody tr:hover { background: #fff5f8; }
+        #members-table td,
+        #flowers-table td,
+        #competitions-table td,
+        #compare-table td { height: 40px; line-height: 1.4; padding: 0 12px; font-size: 14px; }
+
+        th.center { text-align: center; }
+        #members-table td:nth-child(4) { text-align: center; } /* 擁有花：和置中的標題對齊 */
+
+        .clickable-link { color: var(--rose-dark); }
+        .clickable-link:hover { color: var(--rose); }
+        .edit-btn, .delete-btn { padding: 3px 6px; border-radius: 6px; font-size: 15px; line-height: 1; }
+        .edit-btn:hover, .delete-btn:hover { background: var(--cream-deep); }
+
+        .owned-count { background: var(--rose-soft); border-color: var(--rose-line); color: var(--rose-dark); border-radius: 999px; }
+        .owned-count:hover { background: #fadbe6; }
+        .owned-count.is-empty { background: #f6f1f0; border-color: var(--line); color: #b3a5ab; }
+
+        /* 等級：淡底色膠囊（花朵清單、成員比對共用） */
+        .grade-red, .grade-orange, .grade-purple, .grade-blue, .grade-green, .grade-gray {
+            display: inline-block; padding: 0 10px; line-height: 22px; border-radius: 999px;
+            font-size: 13px; font-weight: 700; white-space: nowrap;
+        }
+        .grade-red { color: #d33a3a; background: #fdeaea; }
+        .grade-orange { color: #d9690f; background: #fdf0e3; }
+        .grade-purple { color: #9145d6; background: #f4ebfd; }
+        .grade-blue { color: #2f6fd6; background: #e9f1fd; }
+        .grade-green { color: #23914f; background: #e6f6ec; }
+        .grade-gray { color: var(--muted); background: #f3eff0; }
+
+        /* ---------- 表單 ---------- */
+        .form-row { background: #fff8fa; }
+        .form-container input, .form-container select, .form-container textarea {
+            border-color: var(--line); border-radius: 8px; padding: 9px 12px; background: #fff;
+        }
+        .form-buttons button { border-radius: 999px; font-weight: 600; }
+        .save-btn { background: var(--leaf); }
+        .save-btn:hover { background: var(--leaf-dark); }
+        .form-cancel-btn { background: #ab9ba3; }
+        .form-cancel-btn:hover { background: #927f88; }
+        .flower-form-box { border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+        .checkbox-list { border-color: var(--line); border-radius: 10px; background: #fff; }
+        .checkbox-item:hover { background: var(--rose-soft); }
+
+        /* ---------- 公會管理區 ---------- */
+        .guild-manager-box { background: #fff6f8; border: 1px solid var(--rose-line); border-radius: var(--radius); box-shadow: var(--shadow); }
+        .guild-manager-title { color: var(--rose-dark); }
+        .guild-input-group input { padding: 8px 14px; border: 1px solid var(--line); border-radius: 999px; }
+        .guild-input-group .add-btn { box-shadow: none; }
+        .guild-tag { border-color: var(--rose-line); border-radius: 999px; padding: 4px 6px 4px 12px; }
+
+        /* ---------- 彈出視窗、對話框、讀取中 ---------- */
+        .modal { background-color: rgba(60, 30, 42, 0.45); }
+        .modal-content { border-radius: 16px; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.2); }
+        .modal-header { border-bottom: 1px solid var(--line-soft); }
+        .modal-subtitle, .detail-label { color: var(--muted); }
+        .modal-title { color: var(--ink); }
+        .detail-row { border-bottom: 1px dashed var(--line-soft); }
+        .section-title { color: var(--rose-dark); }
+        .modal-close-btn { background: #f5eef0; }
+        .modal-close-btn:hover { background: var(--cream-deep); color: var(--ink); }
+        .app-dialog-overlay { background: rgba(60, 30, 42, 0.4); }
+        .app-dialog-box { border-radius: 14px; }
+        .dialog-btn { border-radius: 999px; }
+        .dialog-ok { background: var(--rose); }
+        .dialog-ok:hover { background: var(--rose-dark); }
+        .dialog-cancel { background: #f1e9ec; color: var(--ink); }
+        .dialog-cancel:hover { background: var(--cream-deep); }
+        .loading-overlay { background: rgba(255, 250, 246, 0.6); }
+        .loading-box { border-color: var(--line); border-radius: 12px; box-shadow: var(--shadow); }
+        .loading-spinner { border-color: var(--rose-soft); border-top-color: var(--rose); }
+
+        /* ---------- 成員比對 ---------- */
+        .compare-vs { color: var(--muted); }
+        .compare-chip-row .chip-count { background: var(--cream-deep); color: var(--muted); }
+        .own-yes { background: #e6f6ec; color: var(--leaf-dark); }
+        .own-no { background: #f6f1f0; color: #b3a5ab; }
+
+        /* ---------- 手機版（放最後，才蓋得過上面的主題設定） ---------- */
+        @media (max-width: 768px) {
+            h1 { font-size: 24px; }
+            .brand-icon { width: 40px; height: 40px; font-size: 24px; }
+            /* 四個分頁：圖示在上、文字在下，平均分配寬度 */
+            .tabs { gap: 0; }
+            .tab { flex: 1 1 0; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px; font-size: 14px; }
+            .tab-icon { margin-right: 0; font-size: 18px; line-height: 1.2; }
+            .hua-select { flex: 1 1 140px; }
+            .modal-content { padding: 18px 16px 16px; }
+        }
+
     </style>
 </head>
 <body>
     <div class="container">
         <!-- 標題和登入區 -->
         <div class="header">
-            <h1>花非花</h1>
+            <div class="brand">
+                <div class="brand-icon" aria-hidden="true">🌸</div>
+                <div>
+                    <h1>花非花</h1>
+                    <div class="brand-sub">成員・花朵清單・本週競賽登記</div>
+                </div>
+            </div>
             <div class="login-area">
                 <div id="loginButton">
                     <button class="login-btn" onclick="showLoginForm()">登入 / 註冊</button>
@@ -933,8 +1140,8 @@
                 </div>
                 <div id="logoutArea" class="logout-area hidden">
                     <span id="currentUserLabel"></span>
-                    <button class="logout-btn" style="background-color:#0ea5e9;" onclick="showChangePasswordModal()">修改密碼</button>
-                    <button id="userMgmtBtn" class="logout-btn" style="background-color:#7c3aed; display:none;" onclick="showUserManagement()">使用者管理</button>
+                    <button class="logout-btn btn-ghost" onclick="showChangePasswordModal()">修改密碼</button>
+                    <button id="userMgmtBtn" class="logout-btn btn-ghost" style="display:none;" onclick="showUserManagement()">使用者管理</button>
                     <button class="logout-btn" onclick="handleLogout()">登出</button>
                 </div>
             </div>
@@ -943,10 +1150,10 @@
 
         <!-- 分頁 -->
         <div class="tabs">
-            <button class="tab active" data-tab="members" onclick="switchTab('members')">成員清單</button>
-            <button class="tab" data-tab="flowers" onclick="switchTab('flowers')">花朵清單</button>
-            <button class="tab" data-tab="competitions" onclick="switchTab('competitions')">本週競賽</button>
-            <button class="tab" data-tab="compare" onclick="switchTab('compare')">成員比對</button>
+            <button class="tab active" data-tab="members" onclick="switchTab('members')"><span class="tab-icon">👥</span>成員清單</button>
+            <button class="tab" data-tab="flowers" onclick="switchTab('flowers')"><span class="tab-icon">🌷</span>花朵清單</button>
+            <button class="tab" data-tab="competitions" onclick="switchTab('competitions')"><span class="tab-icon">🏆</span>本週競賽</button>
+            <button class="tab" data-tab="compare" onclick="switchTab('compare')"><span class="tab-icon">🔍</span>成員比對</button>
         </div>
 
         <!-- ✨ 頂部摘要列 -->
@@ -1046,13 +1253,7 @@
                     </div>
 
                     <div class="search-bar">
-                        <select id="comp-guild-filter" onchange="renderCompetitions()" style="
-                    padding: 8px;
-                    border: 1px solid #d1d5db;
-                    border-radius: 8px;
-                    margin-right: 12px;
-                    cursor: pointer;
-                ">
+                        <select id="comp-guild-filter" class="hua-select" onchange="renderCompetitions()" aria-label="公會">
                             <option value="">全部公會</option>
                         </select>
 
@@ -2757,11 +2958,15 @@ function renderFlowers() {
                         return '#374151';
                     }
 
+                    // 等級 → 樣式類別名稱。舊寫法會把「紅(仙品)」轉成「red(仙品)」，對不到 .grade-red，等級一直沒有顏色
                     function getGradeColorClass(grade) {
-                        if (!grade) return 'gray';
-                        return grade.split(':')[0].toLowerCase()
-                            .replace('紅', 'red').replace('橙', 'orange').replace('紫', 'purple')
-                            .replace('藍', 'blue').replace('綠', 'green');
+                        const g = String(grade || '');
+                        if (g.includes('紅')) return 'red';
+                        if (g.includes('橙')) return 'orange';
+                        if (g.includes('紫')) return 'purple';
+                        if (g.includes('藍')) return 'blue';
+                        if (g.includes('綠')) return 'green';
+                        return 'gray';
                     }
 
                     function editCompetition(id) {
@@ -2995,7 +3200,7 @@ function renderFlowers() {
                                 ? `<span class="clickable-link" onclick="showFlowerDetail(${Number(f.id)})">${escHtml(r.name)}</span>`
                                 : `<span title="花朵清單裡沒有這個花名">${escHtml(r.name)}</span>`;
                             const gradeHtml = f && f.grade
-                                ? `<span style="color:${getGradeColorCode(f.grade)}; font-weight:bold; font-size:13px;">${escHtml(f.grade)}</span>`
+                                ? `<span class="grade-${getGradeColorClass(f.grade)}">${escHtml(f.grade)}</span>`
                                 : '-';
                             return `<tr>
                                 <td data-label="花朵名稱">${nameHtml}</td>
