@@ -804,18 +804,78 @@
         }
         .checked-only-toggle input { width: auto !important; }
 
+        /* ✨ 成員比對分頁 */
+        .compare-pick {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 16px;
+        }
+        .compare-select {
+            flex: 1 1 0;
+            min-width: 0;
+            max-width: 280px;
+            padding: 8px;
+            border: 1px solid #d1d5db;
+            border-radius: 8px;
+            font-size: 14px;
+            background: #fff;
+            cursor: pointer;
+        }
+        .compare-vs { font-weight: bold; color: #6b7280; }
+        .compare-chip-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-bottom: 12px;
+        }
+        .compare-chip-row:empty { display: none; }
+        .compare-chip-row .grade-filter-btn { font-size: 13px; padding: 5px 12px; }
+        .compare-chip-row .chip-count {
+            margin-left: 6px;
+            padding: 0 6px;
+            border-radius: 10px;
+            background: #f3f4f6;
+            color: #4b5563;
+            font-size: 12px;
+        }
+        .compare-chip-row .grade-filter-btn.active .chip-count { background: rgba(255,255,255,0.25); color: #fff; }
+        #compare-content th.center,
+        #compare-table td.center { text-align: center; }
+        #compare-table td {
+            height: 30px;
+            padding: 0 8px;
+            line-height: 30px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 250px;
+        }
+        .own-yes, .own-no {
+            display: inline-block;
+            padding: 0 10px;
+            line-height: 22px;
+            border-radius: 11px;
+            font-size: 13px;
+            font-weight: 600;
+        }
+        .own-yes { background: #dcfce7; color: #15803d; }
+        .own-no { background: #f3f4f6; color: #9ca3af; }
+
         /* ✨ 手機版 RWD：表格維持「表格樣式」，欄位往右展開，超出畫面用水平捲軸查看 (max-width: 768px) */
         @media (max-width: 768px) {
             body { padding: 12px; }
             h1 { font-size: 26px; }
             .header { margin-bottom: 16px; }
-            .tabs { overflow-x: auto; }
-            .tab { padding: 10px 14px; font-size: 15px; white-space: nowrap; }
+            .tabs { overflow-x: auto; gap: 0; }
+            /* 四個分頁平均分配寬度，手機上一列排得下 */
+            .tab { flex: 1 1 0; padding: 10px 4px; font-size: 15px; white-space: nowrap; }
 
             /* 不再轉成卡片式：欄位依內容自然寬度展開，整體超出畫面時由 .table-scroll 提供水平捲軸 */
             #members-table td,
             #flowers-table td,
-            #competitions-table td {
+            #competitions-table td,
+            #compare-table td {
                 max-width: none; /* 解除截斷，讓欄位完整顯示，右邊有資料就往右捲動查看 */
             }
 
@@ -883,9 +943,10 @@
 
         <!-- 分頁 -->
         <div class="tabs">
-            <button class="tab active" onclick="switchTab('members')">成員清單</button>
-            <button class="tab" onclick="switchTab('flowers')">花朵清單</button>
-            <button class="tab" onclick="switchTab('competitions')">本週競賽</button>
+            <button class="tab active" data-tab="members" onclick="switchTab('members')">成員清單</button>
+            <button class="tab" data-tab="flowers" onclick="switchTab('flowers')">花朵清單</button>
+            <button class="tab" data-tab="competitions" onclick="switchTab('competitions')">本週競賽</button>
+            <button class="tab" data-tab="compare" onclick="switchTab('compare')">成員比對</button>
         </div>
 
         <!-- ✨ 頂部摘要列 -->
@@ -1012,6 +1073,41 @@
                             </tr>
                         </thead>
                         <tbody id="competitions-table"></tbody>
+                    </table>
+                    </div>
+                </div>
+
+                <!-- 🔍 成員比對：選兩位成員，逐朵看誰有、誰沒有 -->
+                <div id="compare-content" class="content">
+                    <div class="compare-pick">
+                        <select id="compare-a" class="compare-select" onchange="onCompareMemberChange()" aria-label="成員一"></select>
+                        <span class="compare-vs">vs</span>
+                        <select id="compare-b" class="compare-select" onchange="onCompareMemberChange()" aria-label="成員二"></select>
+                    </div>
+
+                    <div class="search-bar">
+                        <div class="search-wrapper">
+                            <span class="search-icon">🔍</span>
+                            <input type="text" class="search-input" id="compare-search"
+                                   placeholder="搜尋花朵名稱..." oninput="renderCompare()">
+                        </div>
+                    </div>
+
+                    <div id="compare-grades" class="compare-chip-row"></div>
+                    <div id="compare-modes" class="compare-chip-row"></div>
+
+                    <div class="table-scroll">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>花朵名稱</th>
+                                <th class="center" id="compare-head-a">成員一</th>
+                                <th class="center" id="compare-head-b">成員二</th>
+                                <th>等級</th>
+                                <th>競賽分數</th>
+                            </tr>
+                        </thead>
+                        <tbody id="compare-table"></tbody>
                     </table>
                     </div>
                 </div>
@@ -1662,10 +1758,8 @@
                         document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
                         document.querySelectorAll('.content').forEach(c => c.classList.remove('active'));
 
-                        // 這裡原本用 event.target，但為了避免錯誤，改用 querySelector
-                        const activeBtn = Array.from(document.querySelectorAll('.tab')).find(b => b.textContent.includes(
-                            tab === 'members' ? '成員' : tab === 'flowers' ? '花朵' : '競賽'
-                        ));
+                        // 用 data-tab 找按鈕（「成員清單」「成員比對」都含「成員」，不能再用文字比對）
+                        const activeBtn = document.querySelector(`.tab[data-tab="${tab}"]`);
                         if (activeBtn) activeBtn.classList.add('active');
 
                         document.getElementById(tab + '-content').classList.add('active');
@@ -2344,6 +2438,9 @@ async function saveMember(event, id) {
                         });
 
                         renderSummary();
+                        // 成員有增刪改時，成員比對的下拉選單與結果跟著更新
+                        renderCompareFilters();
+                        renderCompare();
                     }
 
 // 渲染花朵清單 (加入成員批量管理按鈕)
@@ -2392,6 +2489,7 @@ function renderFlowers() {
     });
 
     renderSummary();
+    renderCompare(); // 花名／等級／分數改了，成員比對結果跟著更新
 }
 
                     // ✨ 花朵等級排序功能
@@ -2747,6 +2845,166 @@ function renderFlowers() {
                                     <div class="tags-container">${flowerTags}</div>
                                 `;
                         openModal(html);
+                    }
+
+                    // ==========================================
+                    // 🔍 成員比對：選兩位成員，逐朵看誰有、誰沒有
+                    // ==========================================
+
+                    let compareA = '';          // 成員一的 id（字串，對應 <select> 的 value）
+                    let compareB = '';          // 成員二的 id
+                    let compareMode = 'any';    // 結果篩選，見 COMPARE_MODES
+                    let compareGrade = '';      // 等級篩選：'' = 全部，否則為「紅／橙／紫／藍／綠」
+
+                    // 新寫的畫面一律跳脫：成員名稱、花名都是使用者輸入的
+                    function escHtml(s) {
+                        return String(s == null ? '' : s)
+                            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+                    }
+
+                    const COMPARE_MODES = {
+                        any:   (ha, hb) => ha || hb,
+                        both:  (ha, hb) => ha && hb,
+                        onlyA: (ha, hb) => ha && !hb,
+                        onlyB: (ha, hb) => !ha && hb
+                    };
+                    const COMPARE_GRADES = ['紅', '橙', '紫', '藍', '綠'];
+
+                    function findMemberById(id) {
+                        return members.find(m => String(m.id) === String(id)) || null;
+                    }
+
+                    function compareMemberOptions(selectedId) {
+                        const sorted = members.slice().sort((x, y) => String(x.gameName || '').localeCompare(String(y.gameName || ''), 'zh-Hant'));
+                        return '<option value="">選擇成員</option>' + sorted.map(m =>
+                            `<option value="${escHtml(m.id)}" ${String(m.id) === String(selectedId) ? 'selected' : ''}>${escHtml(m.gameName)}</option>`
+                        ).join('');
+                    }
+
+                    // 成員清單有變動（新增／刪除／改名）時重建下拉選單；被刪掉的成員自動清掉選擇
+                    function renderCompareFilters() {
+                        if (!findMemberById(compareA)) compareA = '';
+                        if (!findMemberById(compareB)) compareB = '';
+                        document.getElementById('compare-a').innerHTML = compareMemberOptions(compareA);
+                        document.getElementById('compare-b').innerHTML = compareMemberOptions(compareB);
+                    }
+
+                    function onCompareMemberChange() {
+                        compareA = document.getElementById('compare-a').value;
+                        compareB = document.getElementById('compare-b').value;
+                        renderCompare();
+                    }
+
+                    function setCompareMode(mode) {
+                        compareMode = COMPARE_MODES[mode] ? mode : 'any';
+                        renderCompare();
+                    }
+
+                    function setCompareGrade(grade) {
+                        compareGrade = COMPARE_GRADES.includes(grade) ? grade : '';
+                        renderCompare();
+                    }
+
+                    // 列出兩人「任一人有」的每一朵花，標出各自有沒有。
+                    // 花名用 normalizeFlowerName 容錯比對（全形／半形點、空白差異）；
+                    // 成員擁有、但花朵清單裡沒有的花名也列出來，等級與分數顯示「-」，避免數量對不上成員清單。
+                    function buildCompareRows(a, b) {
+                        const setA = new Set((a.ownedFlowers || []).map(normalizeFlowerName));
+                        const setB = new Set((b.ownedFlowers || []).map(normalizeFlowerName));
+                        const rows = [];
+                        const listed = new Set();
+                        flowers.forEach(f => {
+                            const key = normalizeFlowerName(f.name);
+                            if (listed.has(key)) return;
+                            listed.add(key);
+                            const ha = setA.has(key);
+                            const hb = setB.has(key);
+                            if (ha || hb) rows.push({ flower: f, name: f.name, ha, hb });
+                        });
+                        [a, b].forEach(m => (m.ownedFlowers || []).forEach(name => {
+                            const key = normalizeFlowerName(name);
+                            if (listed.has(key)) return;
+                            listed.add(key);
+                            rows.push({ flower: null, name, ha: setA.has(key), hb: setB.has(key) });
+                        }));
+                        return rows;
+                    }
+
+                    function compareRowScore(r) {
+                        return r.flower ? (parseInt(r.flower.competitionScore) || 0) : -1;
+                    }
+
+                    function renderCompareChips(rows, a, b) {
+                        const gradeCount = g => rows.filter(r => r.flower && String(r.flower.grade || '').includes(g)).length;
+                        document.getElementById('compare-grades').innerHTML =
+                            `<button class="grade-filter-btn${compareGrade === '' ? ' active' : ''}" onclick="setCompareGrade('')">全部等級<span class="chip-count">${rows.length}</span></button>` +
+                            COMPARE_GRADES.map(g =>
+                                `<button class="grade-filter-btn${compareGrade === g ? ' active' : ''}" onclick="setCompareGrade('${g}')">${g}<span class="chip-count">${gradeCount(g)}</span></button>`
+                            ).join('');
+
+                        const byGrade = rows.filter(r => !compareGrade || (r.flower && String(r.flower.grade || '').includes(compareGrade)));
+                        const labels = {
+                            any: '任一人有',
+                            both: '兩人都有',
+                            onlyA: `只有 ${escHtml(a.gameName)} 有`,
+                            onlyB: `只有 ${escHtml(b.gameName)} 有`
+                        };
+                        document.getElementById('compare-modes').innerHTML = Object.keys(COMPARE_MODES).map(mode => {
+                            const n = byGrade.filter(r => COMPARE_MODES[mode](r.ha, r.hb)).length;
+                            return `<button class="grade-filter-btn${compareMode === mode ? ' active' : ''}" onclick="setCompareMode('${mode}')">${labels[mode]}<span class="chip-count">${n}</span></button>`;
+                        }).join('');
+                        return byGrade;
+                    }
+
+                    function renderCompare() {
+                        const tbody = document.getElementById('compare-table');
+                        if (!tbody) return;
+                        const a = findMemberById(compareA);
+                        const b = findMemberById(compareB);
+                        document.getElementById('compare-head-a').textContent = a ? a.gameName : '成員一';
+                        document.getElementById('compare-head-b').textContent = b ? b.gameName : '成員二';
+
+                        const emptyRow = msg => `<tr><td colspan="5" style="text-align:center; color:#999; padding:20px;">${msg}</td></tr>`;
+                        if (!a || !b || a.id === b.id) {
+                            document.getElementById('compare-grades').innerHTML = '';
+                            document.getElementById('compare-modes').innerHTML = '';
+                            tbody.innerHTML = emptyRow(!a || !b ? '請在上方選擇兩位成員' : '請選擇兩位不同的成員');
+                            return;
+                        }
+
+                        // 搜尋字在等級／模式篩選之前套用，按鈕上的數量才會跟著搜尋結果變；
+                        // 同樣用 normalizeFlowerName 容錯，打全形「．」也搜得到半形「.」的花名
+                        const q = normalizeFlowerName(document.getElementById('compare-search').value);
+                        const rows = buildCompareRows(a, b).filter(r => !q || normalizeFlowerName(r.name).includes(q));
+                        const byGrade = renderCompareChips(rows, a, b);
+
+                        const list = byGrade
+                            .filter(r => COMPARE_MODES[compareMode](r.ha, r.hb))
+                            .sort((x, y) => (compareRowScore(y) - compareRowScore(x)) || String(x.name).localeCompare(String(y.name), 'zh-Hant'));
+                        if (list.length === 0) {
+                            tbody.innerHTML = emptyRow('沒有符合條件的花朵');
+                            return;
+                        }
+
+                        const YES = '<span class="own-yes">✔ 有</span>';
+                        const NO = '<span class="own-no">✘ 沒有</span>';
+                        tbody.innerHTML = list.map(r => {
+                            const f = r.flower;
+                            const nameHtml = f
+                                ? `<span class="clickable-link" onclick="showFlowerDetail(${Number(f.id)})">${escHtml(r.name)}</span>`
+                                : `<span title="花朵清單裡沒有這個花名">${escHtml(r.name)}</span>`;
+                            const gradeHtml = f && f.grade
+                                ? `<span style="color:${getGradeColorCode(f.grade)}; font-weight:bold; font-size:13px;">${escHtml(f.grade)}</span>`
+                                : '-';
+                            return `<tr>
+                                <td data-label="花朵名稱">${nameHtml}</td>
+                                <td class="center">${r.ha ? YES : NO}</td>
+                                <td class="center">${r.hb ? YES : NO}</td>
+                                <td data-label="等級">${gradeHtml}</td>
+                                <td data-label="競賽分數">${f ? escHtml(f.competitionScore) : '-'}</td>
+                            </tr>`;
+                        }).join('');
                     }
 
                     // ==========================================
